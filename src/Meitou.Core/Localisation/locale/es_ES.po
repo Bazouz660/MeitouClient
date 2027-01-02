@@ -18712,3 +18712,18 @@ msgstr "Duración máxima de KO (minutos)"
 
 msgid "Maximum knockout timer in minutes at 1x speed (0: uncapped). Recovery coma and blood loss still apply."
 msgstr "Temporizador máximo de inconsciencia en minutos a velocidad 1x (0: sin límite). El coma de recuperación y la pérdida de sangre siguen aplicándose."
+
+msgid "Grass clumps"
+msgstr "Matas de hierba"
+
+msgid "flat cards"
+msgstr "planos simples"
+
+msgid "3D clumps"
+msgstr "matas 3D"
+
+msgid "Turns flat one- and two-plane grass cards into arched, offset multi-plane clumps with soft base fade, varied sizes and mixed textures."
+msgstr "Convierte las tarjetas planas de hierba de uno o dos planos en matas arqueadas de varios planos desplazados, con base difuminada, tamaños variados y texturas mezcladas."
+
+msgid "the game draws each grass tuft as one or two strictly vertical, identical cards crossing dead-centre; Meitou turns every tuft into an arched multi-plane 3D clump with offset centres, varied plane sizes, soft base fade, radial dome shading and mixed sibling textures (docs/render-foliage.md \"Grass clumps\")"
+msgstr "el juego dibuja cada mata de hierba como una o dos tarjetas estrictamente verticales e idénticas que se cruzan justo por el centro; Meitou convierte cada mata en un grupo 3D arqueado de varios planos con centros desplazados, tamaños variados, base difuminada, sombreado radial en cúpula y texturas afines mezcladas (docs/render-foliage.md \"Grass clumps\")"

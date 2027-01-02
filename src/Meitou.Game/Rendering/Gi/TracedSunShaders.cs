@@ -254,6 +254,12 @@ static class TracedSunShaders
             Geometry g = geometries[record];
             uint map = g.sunMap != 0u ? g.sunMap : g.alphaMap;
             float cut = g.sunMap != 0u ? g.sunCut : g.alphaThreshold;
+            if (g.kind == {{GeometryRecord.Grass}}u && (g.charDiffuse != 0u || g.charHead != 0u))
+            {
+                uint q = (uint(primitive) >> 1u) % max(g.charTint, 1u);
+                if (q == 1u && g.charDiffuse != 0u) map = g.charDiffuse;
+                else if (q == 3u && g.charHead != 0u) map = g.charHead;
+            }
             if (cut <= 0.0 || map == 0u) return true;
             uvec3 tri = Triangle(offsetBy(g.indices, uint(primitive) * 12u)).v;
             // What a character wears (its record's tint 204 in red, CharacterRenderer.AddRayPart) casts as cloth: the cut-out read coarsely, kept from a quarter of
@@ -290,8 +296,16 @@ static class TracedSunShaders
             if (cut <= 0.0 || map == 0u) return 1.0;
             if (g.kind == {{GeometryRecord.Character}}u) return casterKept(record, primitive, bary, fixedLevel) ? 1.0 : 0.0;
 
-            bool plain = g.kind == {{GeometryRecord.Grass}}u && g.diffuse != 0u;
-            if (plain) map = g.diffuse;
+            uint altMap = 0u;
+            if (g.kind == {{GeometryRecord.Grass}}u && (g.charDiffuse != 0u || g.charHead != 0u))
+            {
+                uint q = (uint(primitive) >> 1u) % max(g.charTint, 1u);
+                if (q == 1u) altMap = g.charDiffuse;
+                else if (q == 3u) altMap = g.charHead;
+            }
+            bool plain = g.kind == {{GeometryRecord.Grass}}u && altMap == 0u && g.diffuse != 0u;
+            if (altMap != 0u) map = altMap;
+            else if (plain) map = g.diffuse;
             uvec3 tri = Triangle(offsetBy(g.indices, uint(primitive) * 12u)).v;
             vec3 a = Position(offsetBy(g.vertices, tri.x * g.stride)).v;
             vec3 b = Position(offsetBy(g.vertices, tri.y * g.stride)).v;

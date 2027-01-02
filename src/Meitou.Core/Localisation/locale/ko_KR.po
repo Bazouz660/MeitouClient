@@ -18704,3 +18704,18 @@ msgstr "최대 기절 시간(분)"
 
 msgid "Maximum knockout timer in minutes at 1x speed (0: uncapped). Recovery coma and blood loss still apply."
 msgstr "1배속 기준 기절 타이머의 최대 시간(분)(0: 제한 없음). 회복 혼수상태와 출혈 기절은 그대로 적용됩니다."
+
+msgid "Grass clumps"
+msgstr "입체 풀더미"
+
+msgid "flat cards"
+msgstr "평면 카드"
+
+msgid "3D clumps"
+msgstr "3D 풀더미"
+
+msgid "Turns flat one- and two-plane grass cards into arched, offset multi-plane clumps with soft base fade, varied sizes and mixed textures."
+msgstr "납작한 1면·2면 풀 카드를 중심을 어긋나게 배치하고 바깥으로 휘어지게 하며 부드러운 밑동 페이드와 크기·텍스처 변화를 더한 다면 입체 풀더미로 바꿉니다."
+
+msgid "the game draws each grass tuft as one or two strictly vertical, identical cards crossing dead-centre; Meitou turns every tuft into an arched multi-plane 3D clump with offset centres, varied plane sizes, soft base fade, radial dome shading and mixed sibling textures (docs/render-foliage.md \"Grass clumps\")"
+msgstr "원작은 각 풀 포기를 정중앙에서 교차하는 수직의 동일한 카드 1장 또는 2장으로 그립니다. Meitou는 모든 포기를 중심이 어긋나고 면마다 크기가 다르며 바깥으로 휘어지고 부드러운 밑동 페이드, 방사형 돔 음영, 유사한 텍스처 혼합을 적용한 다면 3D 풀더미로 바꿉니다 (docs/render-foliage.md \"Grass clumps\")"

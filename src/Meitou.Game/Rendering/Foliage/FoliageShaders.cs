@@ -302,6 +302,18 @@ static class FoliageShaders
             }
             return delta;
         }
+        float grassSnapRootY(vec2 rootXz, float rootY, vec2 footXz, float baseWidth, float baseHeight)
+        {
+            vec2 sampleXz = rootXz + footXz;
+            float gw = groundFineWeight(sampleXz);
+            if (gw <= 0.0) return rootY;
+            float footY = groundGridHeight(uGroundHeightFine, sampleXz, uGroundFineRect, uGroundFineCells);
+            float centerY = groundGridHeight(uGroundHeightFine, rootXz, uGroundFineRect, uGroundFineCells);
+            float maxStep = max(baseHeight, baseWidth * 0.5) * 0.85;
+            float clampedFootY = centerY + clamp(footY - centerY, -maxStep, maxStep);
+            float appearSink = max(centerY - rootY - 0.05, 0.0);
+            return mix(rootY, clampedFootY - appearSink, gw);
+        }
 
         """;
 
@@ -326,41 +338,68 @@ static class FoliageShaders
         uniform float uRange;                    // the grass layer's range
         uniform float uDense;                    // how far every blade draws (FoliageGrassShaders, the cull, thins the pages past it)
         uniform float uFogDistance;
-        """ + GrassBendFunctions + """
+        uniform bool uClumps;                    // GrassClumps: arched, offset multi-plane clumps with base fade and sibling sprites
+        """ + "\n" + Shaders.GroundHeight + "\n" + GrassBendFunctions + GrassClumps.Glsl + """
         out vec3 vHazeMul;
         out vec3 vHazeAdd;
         out vec3 vWorld;
         out vec2 vUv;
         out vec3 vWetPos;
+        out vec3 vNormal;
         out float vFade;
+        flat out uint vPlane;
+        flat out float vTint;
         // invariant: the depth-first pair (FoliageRenderer.GrassDepthFirst) compiles this stage into a pipeline with the colour masked and one that
         // tests depth EQUAL; without it a driver may round the two positions apart, and those pixels keep the grass's depth but never its colour.
         invariant gl_Position;
         void main()
         {
-            int quad = gl_VertexID / 6, corner = gl_VertexID % 6;
-            // two triangles: (0,0) (1,0) (1,1)  (0,0) (1,1) (0,1); u along the quad, v = 1 at the ground, 0 at the top
+            // two triangles per quad: u along the quad, v = 1 at the ground, 0 at the top; gl_VertexID >= 32 selects the near 1x2 arched strip
             int cu[6] = int[6](0, 1, 1, 0, 1, 0);
             int cv[6] = int[6](1, 1, 0, 1, 0, 0);
+            bool curved = gl_VertexID >= 32;
+            int quad;
+            float u, v;
+            if (curved)
+            {
+                int local = gl_VertexID - 32;
+                quad = local / 12;
+                int cell = (local % 12) / 6;
+                int corner = local % 6;
+                u = float(cu[corner]);
+                v = float(cell + cv[corner]) * 0.5;
+            }
+            else
+            {
+                quad = gl_VertexID / 6;
+                int corner = gl_VertexID % 6;
+                u = float(cu[corner]);
+                v = float(cv[corner]);
+            }
+            uvec3 qpos = uvec3(aBlade.xyz * 65535.0 + 0.5);
             vec3 root = uPageBounds.xyz + aBlade.xyz * vec3(uPageSize, uPageBounds.w, uPageSize);
             uint sy = uint(aBlade.w * 65535.0 + 0.5);
             float s = float(sy & 255u) * (1.0 / 255.0);
             float baseYaw = float(sy >> 8u) * (6.2831853 / 255.0);
-            float width = mix(uSize.x, uSize.y, s), height = mix(uSize.z, uSize.w, s);
-            width *= clamp(distance(uEye.xz, root.xz) / uDense, 1.0, 8.0);   // past uDense the cull draws fewer blades: each as much wider
-            float yaw = baseYaw + (quad == 1 ? 1.5707963 : 0.0);
-            vec3 side = vec3(cos(yaw), 0.0, sin(yaw));
-            float u = float(cu[corner]), v = float(cv[corner]);
-            // The blade's own offsets, then its root less the eye (exact): projected relative to the eye (docs/renderer-native.md "Render origin").
-            vec3 o = side * (u - 0.5) * width + vec3(0.0, (1.0 - v) * height, 0.0);
-            vWetPos = o + fract(root * 0.371) * 7.0;   // the blade's own place before it sways: where its drops sit (wetFoliage)
-            if (v == 0.0) o += grassTopOffset(root.xz, height, uTime, sampleGrassBend(root.xz).xy);
+            float baseWidth = mix(uSize.x, uSize.y, s), baseHeight = mix(uSize.z, uSize.w, s);
             float dist = distance(uEye.xz, root.xz);
+            float widen = clamp(dist / uDense, 1.0, 8.0);   // past uDense the cull draws fewer blades: each as much wider
+            vec3 o, clumpNormal;
+            vec2 uv, footXz;
+            float height, tint;
+            grassClumpVertex(qpos, sy, uint(quad), u, v, baseYaw, baseWidth, baseHeight, widen, uClumps, curved, o, uv, clumpNormal, footXz, height, tint);
+            if (dist < 320.0) root.y = grassSnapRootY(root.xz, root.y, footXz, baseWidth, baseHeight);
+            vWetPos = o + fract(root * 0.371) * 7.0;   // the blade's own place before it sways: where its drops sit (wetFoliage)
+            float flex = (1.0 - v) * (1.0 - v);
+            if (flex > 0.0) o += grassTopOffset(root.xz, height, uTime, sampleGrassBend(root.xz).xy) * flex;
             o.y -= height * clamp(5.0 * dist / uRange - 4.0, 0.0, 1.0);   // grows out of the ground over the last fifth of the range
             vec3 p = root + o;
             vWorld = p;
-            vUv = vec2(u, v);
-            vFade = 1.0;
+            vUv = uv;
+            vNormal = clumpNormal;
+            vFade = uClumps ? (1.0 - smoothstep(220.0, 380.0, dist)) : 0.0;
+            vPlane = uClumps ? uint(quad) : 0u;
+            vTint = tint;
             gl_Position = uViewProjection * vec4((root - uEye) + o, 1.0);
             vHazeMul = vec3(1.0);
             vHazeAdd = vec3(0.0);
@@ -372,18 +411,24 @@ static class FoliageShaders
     /// The blades' fragment stage: the sprite's cut-out at alpha 0.6 (alpha to coverage on a multisampled target), the colour map over the zone, the
     /// weather's wetness, lit as a surface facing straight up, then the per-vertex aerial perspective.
     /// </summary>
-    public static readonly string GrassFragment = "#version 330 core\n#define GI_NO_VISIBILITY\n" + AtmosphereShaders.Functions + """
+    public static readonly string GrassFragment = "#version 330 core\n#define GI_NO_VISIBILITY\n" + AtmosphereShaders.Functions + GrassClumps.BaseFadeGlsl + """
         in vec3 vWorld;
         in vec2 vUv;
         in vec3 vWetPos;
+        in vec3 vNormal;
         in float vFade;
         in vec3 vHazeMul;
         in vec3 vHazeAdd;
+        flat in uint vPlane;
+        flat in float vTint;
         uniform sampler2D uSprite;
+        uniform sampler2D uAltSprite1;
+        uniform sampler2D uAltSprite2;
         uniform sampler2D uColourMap;
         uniform bool uHasColourMap;
         uniform vec4 uColourBounds;      // x0, z0, x1, z1: the colour map is stretched over the zone
         uniform bool uCoverage;
+        uniform bool uClumps;
         uniform vec3 uLightDir;
         uniform vec3 uEye;
         uniform vec3 uFogColour;
@@ -395,17 +440,19 @@ static class FoliageShaders
         void main()
         {
             if (uWireframe) { fragColour = vec4(0.3, 0.9, 0.3, 1.0); return; }
-            vec4 d = texture(uSprite, vUv);
+            vec4 d = (vPlane == 1u || vPlane == 5u) ? texture(uAltSprite1, vUv)
+                : (vPlane == 3u ? texture(uAltSprite2, vUv) : texture(uSprite, vUv));
             const float threshold = 0.6;
+            float baseFade = (vFade > 0.0 && vUv.y > 0.66) ? mix(1.0, grassBaseFade(vUv, vPlane), vFade) : 1.0;
             float coverage = 1.0;
             if (uCoverage)
             {
-                coverage = clamp((d.a - threshold) / max(fwidth(d.a), 1e-4) + 0.5, 0.0, 1.0);
+                coverage = clamp((d.a - threshold) / max(fwidth(d.a), 1e-4) + 0.5, 0.0, 1.0) * baseFade;
                 if (coverage <= 0.0) discard;
             }
-            else if (d.a < threshold) discard;
+            else if (d.a < threshold || (baseFade < 1.0 && baseFade < grassBaseDither())) discard;
             if (uGrassDepthOnly) { fragColour = vec4(0.0); return; }
-            vec3 albedo = d.rgb;
+            vec3 albedo = d.rgb * vTint;
             if (uHasColourMap)
             {
                 vec2 cuv = (vWorld.xz - uColourBounds.xy) / (uColourBounds.zw - uColourBounds.xy);
@@ -413,7 +460,7 @@ static class FoliageShaders
             }
             // The weather's wetness (foliage.hlsl: gloss 0, then makeWet unconditionally with absorbance 0.9 and the water line; the gloss is written × 0.6).
             float grassGloss = 0.0;
-            vec3 grassNormal = vec3(0.0, 1.0, 0.0);
+            vec3 grassNormal = uClumps ? normalize(vNormal) : vec3(0.0, 1.0, 0.0);
             if (uFogDistance > 0.0 && uAtmoParams.x > 0.5)
             {
                 vec4 wetSurface = vec4(albedo, 0.0);
@@ -432,9 +479,9 @@ static class FoliageShaders
             if (uWetWorld > 0.5 && uFogDistance > 0.0)
                 wetFoliage(vWetPos, max(length(dFdx(vWetPos)), length(dFdy(vWetPos))), face, uWeatherWet.x, uWeatherWet.y, normalize(uLightDir), grassNormal, albedo, grassGloss);
             #endif
-            // Lit as the shared mesh shader lights a surface facing straight up (foliage.hlsl writes the normal (0, 1, 0)).
+            // Lit as the shared mesh shader lights a surface facing straight up (foliage.hlsl writes the normal (0, 1, 0)), or with a smooth clump dome normal when GrassClumps is on.
             vec3 l = normalize(uLightDir);
-            float diff = max(l.y, 0.0);
+            float diff = max(dot(grassNormal, l), 0.0);
             vec3 ambient = vec3(0.42, 0.45, 0.50);
             vec3 sunLight = vec3(1.0, 0.97, 0.92);
             vec3 colour = albedo * (ambient + diff * sunLight);
@@ -444,7 +491,8 @@ static class FoliageShaders
             float depth = clamp(vUv.y, 0.0, 1.0);   // 0 at the tip, 1 at the root
             bool meitouGrass = uLightModel.x > 0.5 || uWetWorld > 0.5;
             // Ground the thick rooted base into the soil (lower half tapering to 0.50 at root) while keeping the upper blades at full brightness.
-            float rootScale = meitouGrass ? mix(1.0, 0.50, smoothstep(0.50, 1.0, depth)) : 1.0;
+            float rootScale = meitouGrass ? mix(1.0, 0.50, smoothstep(0.50, 1.0, depth))
+                : (uClumps ? mix(1.0, 0.78, smoothstep(0.55, 1.0, depth)) : 1.0);
             // Past the reach of the traced sun's rays no blade shades another, and the grass read flat and bright beside the near, shaded grass. There the sun on a blade is
             // what the grass over it lets down: all of it at the tip, less towards the root and under a low sun (Beer's law through the blades above); the sky's light a
             // little less towards the root too. It comes in over the band where the rays' grass fades out (TracedSunShaders: the last quarter of the reach).
@@ -493,37 +541,65 @@ static class FoliageShaders
         uniform float uPageSize;
         uniform float uTime, uPreviousTime, uFrequency, uSway, uRange, uDense;
         uniform vec3 uEye;
-        """ + GrassBendFunctions + """
+        uniform bool uClumps;
+        """ + "\n" + Shaders.GroundHeight + "\n" + GrassBendFunctions + GrassClumps.Glsl + """
         out vec2 vUv;
         out vec4 vNow;
         out vec4 vPrevious;
+        out float vFade;
+        flat out uint vPlane;
         void main()
         {
-            int quad = gl_VertexID / 6, corner = gl_VertexID % 6;
             int cu[6] = int[6](0, 1, 1, 0, 1, 0);
             int cv[6] = int[6](1, 1, 0, 1, 0, 0);
+            bool curved = gl_VertexID >= 32;
+            int quad;
+            float u, v;
+            if (curved)
+            {
+                int local = gl_VertexID - 32;
+                quad = local / 12;
+                int cell = (local % 12) / 6;
+                int corner = local % 6;
+                u = float(cu[corner]);
+                v = float(cell + cv[corner]) * 0.5;
+            }
+            else
+            {
+                quad = gl_VertexID / 6;
+                int corner = gl_VertexID % 6;
+                u = float(cu[corner]);
+                v = float(cv[corner]);
+            }
+            uvec3 qpos = uvec3(aBlade.xyz * 65535.0 + 0.5);
             vec3 root = uPageBounds.xyz + aBlade.xyz * vec3(uPageSize, uPageBounds.w, uPageSize);
             uint sy = uint(aBlade.w * 65535.0 + 0.5);
             float s = float(sy & 255u) * (1.0 / 255.0);
             float baseYaw = float(sy >> 8u) * (6.2831853 / 255.0);
-            float width = mix(uSize.x, uSize.y, s), height = mix(uSize.z, uSize.w, s);
-            width *= clamp(distance(uEye.xz, root.xz) / uDense, 1.0, 8.0);   // past uDense the cull draws fewer blades: each as much wider
-            float yaw = baseYaw + (quad == 1 ? 1.5707963 : 0.0);
-            vec3 side = vec3(cos(yaw), 0.0, sin(yaw));
-            float u = float(cu[corner]), v = float(cv[corner]);
+            float baseWidth = mix(uSize.x, uSize.y, s), baseHeight = mix(uSize.z, uSize.w, s);
+            float dist = distance(uEye.xz, root.xz);
+            float widen = clamp(dist / uDense, 1.0, 8.0);   // past uDense the cull draws fewer blades: each as much wider
+            vec3 o, clumpNormal;
+            vec2 uv, footXz;
+            float height, tint;
+            grassClumpVertex(qpos, sy, uint(quad), u, v, baseYaw, baseWidth, baseHeight, widen, uClumps, curved, o, uv, clumpNormal, footXz, height, tint);
+            if (dist < 320.0) root.y = grassSnapRootY(root.xz, root.y, footXz, baseWidth, baseHeight);
             // Relative to the eye, both frames (the previous view-projection is last frame's camera seen from this frame's eye).
-            vec3 p = (root - uEye) + side * (u - 0.5) * width + vec3(0.0, (1.0 - v) * height, 0.0);
+            vec3 p = (root - uEye) + o;
             vec3 q = p;
-            if (v == 0.0)
+            float flex = (1.0 - v) * (1.0 - v);
+            if (flex > 0.0)
             {
                 vec4 bendBoth = sampleGrassBend(root.xz);
-                p += grassTopOffset(root.xz, height, uTime, bendBoth.xy);
-                q += grassTopOffset(root.xz, height, uPreviousTime, bendBoth.zw);
+                p += grassTopOffset(root.xz, height, uTime, bendBoth.xy) * flex;
+                q += grassTopOffset(root.xz, height, uPreviousTime, bendBoth.zw) * flex;
             }
-            float sink = height * clamp(5.0 * distance(uEye.xz, root.xz) / uRange - 4.0, 0.0, 1.0);
+            float sink = height * clamp(5.0 * dist / uRange - 4.0, 0.0, 1.0);
             p.y -= sink;
             q.y -= sink;
-            vUv = vec2(u, v);
+            vUv = uv;
+            vFade = uClumps ? (1.0 - smoothstep(220.0, 380.0, dist)) : 0.0;
+            vPlane = uClumps ? uint(quad) : 0u;
             gl_Position = uViewProjection * vec4(p, 1.0);
             vNow = gl_Position;
             vPrevious = uPreviousViewProjection * vec4(q, 1.0);
@@ -539,15 +615,27 @@ static class FoliageShaders
         in vec2 vUv;
         in vec4 vNow;
         in vec4 vPrevious;
+        in float vFade;
+        flat in uint vPlane;
         uniform sampler2D uSprite;
+        uniform sampler2D uAltSprite1;
+        uniform sampler2D uAltSprite2;
         uniform sampler2D uNearDepth;
         uniform vec2 uNearPlanes;
         uniform vec2 uJitterNdc;
+        uniform bool uClumps;
         out vec4 fragColour;
-        """ + DepthConvention.Glsl + MotionCamera.Glsl + MotionCamera.ShownGlsl + """
+        """ + DepthConvention.Glsl + MotionCamera.Glsl + MotionCamera.ShownGlsl + GrassClumps.BaseFadeGlsl + """
         void main()
         {
-            if (texture(uSprite, vUv).a < 0.6) discard;
+            vec4 d = (vPlane == 1u || vPlane == 5u) ? texture(uAltSprite1, vUv)
+                : (vPlane == 3u ? texture(uAltSprite2, vUv) : texture(uSprite, vUv));
+            if (d.a < 0.6) discard;
+            if (vFade > 0.0 && vUv.y > 0.66)
+            {
+                float baseFade = mix(1.0, grassBaseFade(vUv, vPlane), vFade);
+                if (baseFade < 1.0 && baseFade < grassBaseDither()) discard;
+            }
             float stored = texelFetch(uNearDepth, ivec2(gl_FragCoord.xy), 0).r;
             if (!motionShown(stored, depthViewZ(gl_FragCoord.z, uNearPlanes), uNearPlanes)) discard;
             vec2 now = vNow.xy / vNow.w - uJitterNdc;
@@ -641,6 +729,9 @@ static class FoliageShaders
             uint colourMap;
             uint nearDepth;
             float pageSize;
+            uint altSprite1;
+            uint altSprite2;
+            bool clumps;
         """;
 
     /// <summary>
@@ -657,11 +748,14 @@ static class FoliageShaders
         ["uFrequency"] = "pc.frequency",
         ["uDense"] = "1e30",   // the draws without the GPU cull draw every blade
         ["uCross"] = "pc.cross",
+        ["uClumps"] = "pc.clumps",
         ["uHasColourMap"] = "pc.hasColourMap",
         ["uCoverage"] = "pc.coverage",
         ["uWireframe"] = "pc.wireframe",
         ["uGrassDepthOnly"] = "(view.previousTime < -0.5)",
         ["uSprite"] = "textures2D[pc.sprite]",
+        ["uAltSprite1"] = "textures2D[pc.altSprite1]",
+        ["uAltSprite2"] = "textures2D[pc.altSprite2]",
         ["uColourMap"] = "textures2D[pc.colourMap]",
         ["uNearDepth"] = "textures2D[pc.nearDepth]",
     };
@@ -1124,7 +1218,7 @@ static class FoliageShaders
 /// <summary>
 /// The C# side of <see cref="FoliageShaders.GrassPushMembers"/> (std430 push constants). GLSL bools are 32-bit (0 / 1).
 /// </summary>
-[StructLayout(LayoutKind.Explicit, Size = 92)]
+[StructLayout(LayoutKind.Explicit, Size = 104)]
 struct GrassPush
 {
     /// <summary>
@@ -1183,4 +1277,16 @@ struct GrassPush
     /// <c>pageSize</c>: the page's side in world units.
     /// </summary>
     [FieldOffset(88)] public float PageSize;
+    /// <summary>
+    /// <c>altSprite1</c>: secondary plane 1's sibling sprite bindless index (falls back to <see cref="Sprite"/>).
+    /// </summary>
+    [FieldOffset(92)] public uint AltSprite1;
+    /// <summary>
+    /// <c>altSprite2</c>: secondary plane 2's sibling sprite bindless index (falls back to <see cref="Sprite"/>).
+    /// </summary>
+    [FieldOffset(96)] public uint AltSprite2;
+    /// <summary>
+    /// <c>clumps</c>: <see cref="GrassClumps"/> arched, offset multi-plane 3D clumps with base fade.
+    /// </summary>
+    [FieldOffset(100)] public uint Clumps;
 }

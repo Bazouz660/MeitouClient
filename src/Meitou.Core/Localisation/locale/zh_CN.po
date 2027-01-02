@@ -19286,3 +19286,18 @@ msgstr "最大昏迷时长（分钟）"
 
 msgid "Maximum knockout timer in minutes at 1x speed (0: uncapped). Recovery coma and blood loss still apply."
 msgstr "1倍速下的最大击晕计时上限（分钟，0：无上限）。恢复昏迷和失血昏迷仍按原规则生效。"
+
+msgid "Grass clumps"
+msgstr "立体草丛"
+
+msgid "flat cards"
+msgstr "平面草片"
+
+msgid "3D clumps"
+msgstr "3D草丛"
+
+msgid "Turns flat one- and two-plane grass cards into arched, offset multi-plane clumps with soft base fade, varied sizes and mixed textures."
+msgstr "将平面的单片与双片草卡升级为错开中心、向外弯曲、根部柔和淡出、大小各异并混合纹理的多面立体草丛。"
+
+msgid "the game draws each grass tuft as one or two strictly vertical, identical cards crossing dead-centre; Meitou turns every tuft into an arched multi-plane 3D clump with offset centres, varied plane sizes, soft base fade, radial dome shading and mixed sibling textures (docs/render-foliage.md \"Grass clumps\")"
+msgstr "原版将每簇草绘制为在正中心相交的一片或两片完全垂直且相同的草片；Meitou将每簇草改为错开中心、各面尺寸不一、向外弧形展开、根部柔和淡出、采用径向穹顶着色并混合同类纹理的多面3D草丛 (docs/render-foliage.md \"Grass clumps\")"

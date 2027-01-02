@@ -68,9 +68,15 @@ sealed unsafe class TracedGrass : IDisposable
     internal const int MaxBlades = 1 << 16;
 
     /// <summary>
-    /// Most cards of one patch: the shared index buffer's size.
+    /// Most cards of one patch: the shared index buffer's size (up to <see cref="GrassClumps.FarClumpPlanes"/> cards per blade).
     /// </summary>
-    internal const int MaxQuads = MaxBlades * 2;
+    internal const int MaxQuads = MaxBlades * GrassClumps.FarClumpPlanes;
+
+    /// <summary>
+    /// Cards expanded per blade for <paramref name="patch"/> (adaptive clump plane count when <c>Clumps</c> is on, else 2 for crossed quads or 1).
+    /// </summary>
+    internal static int CardsOf(in FoliageRenderer.RayGrassPatch patch) =>
+        patch.Cards > 0 ? patch.Cards : patch.Clumps ? GrassClumps.FarClumpPlanes : patch.Cross ? 2 : 1;
 
     /// <summary>
     /// A card's corners.
@@ -201,12 +207,12 @@ sealed unsafe class TracedGrass : IDisposable
     /// <summary>
     /// The patches in this frame's scene, with their sprites, rise state, relief root sink, and coverage.
     /// </summary>
-    readonly List<(Entry Entry, uint Sprite, float Sunk, uint Coverage, long Born, float Tallest, float BaseSink)> _shown = [];
+    readonly List<(Entry Entry, uint Sprite, uint Alt1, uint Alt2, float Sunk, uint Coverage, long Born, float Tallest, float BaseSink)> _shown = [];
 
     /// <summary>
     /// Sorts <see cref="_shown"/> (<see cref="ShownKey"/>).
     /// </summary>
-    readonly KeySort<ulong, (Entry Entry, uint Sprite, float Sunk, uint Coverage, long Born, float Tallest, float BaseSink)> _shownSort = new();
+    readonly KeySort<ulong, (Entry Entry, uint Sprite, uint Alt1, uint Alt2, float Sunk, uint Coverage, long Born, float Tallest, float BaseSink)> _shownSort = new();
 
     /// <summary>
     /// The keys of the entries unused for too long or orphaned by the grass store.
@@ -401,7 +407,7 @@ sealed unsafe class TracedGrass : IDisposable
     /// <c>sway</c> (length, phase, frequency, pageSize; a length of 0: at rest), relative to the corner (<c>x0, yMin, z0, ySpan</c>). A blade whose
     /// foot or top is in a mask's box leaves no area.
     /// </summary>
-    public const string Expand = """
+    public static readonly string Expand = """
         #version 460
         layout(local_size_x = 64) in;
         layout(set = 0, binding = 0, std430) readonly buffer Blades { uint blades[]; };
@@ -411,11 +417,12 @@ sealed unsafe class TracedGrass : IDisposable
             vec4 size;       // min width, max width, min height, max height
             vec4 corner;     // page origin (x0, yMin, z0) the vertices are relative to, and height span (yMax - yMin) in w
             vec4 sway;       // the top edge's sway: length, phase, frequency, and page size in w
-            uvec4 counts;    // blades, cards a blade, mask boxes, the first blade
+            uvec4 counts;    // blades, cards a blade (bit 16: GrassClumps), mask boxes, the first blade
             mat4 toBox[32];
             vec4 boxMin[32];
             vec4 boxMax[32];
         } p;
+        """ + GrassClumps.Glsl + """
 
         bool inMask(vec3 world)
         {
@@ -431,25 +438,33 @@ sealed unsafe class TracedGrass : IDisposable
         {
             uint b = gl_GlobalInvocationID.x;
             if (b >= p.counts.x) return;
+            uint cards = p.counts.y & 0xFFFFu;
+            bool clumps = (p.counts.y >> 16u) != 0u;
             uint at = (p.counts.w + b) * 2u;
             uint w0 = blades[at], w1 = blades[at + 1u];
-            vec3 norm = vec3(float(w0 & 0xFFFFu), float(w0 >> 16u), float(w1 & 0xFFFFu)) * (1.0 / 65535.0);
+            uvec3 qpos = uvec3(w0 & 0xFFFFu, w0 >> 16u, w1 & 0xFFFFu);
+            vec3 norm = vec3(qpos) * (1.0 / 65535.0);
             vec3 root = p.corner.xyz + norm * vec3(p.sway.w, p.corner.w, p.sway.w);
             uint sy = w1 >> 16u;
             float scale = float(sy & 255u) * (1.0 / 255.0);
             float baseYaw = float(sy >> 8u) * (6.2831853 / 255.0);
-            float width = mix(p.size.x, p.size.y, scale), height = mix(p.size.z, p.size.w, scale);
-            bool cut = inMask(root) || inMask(root + vec3(0.0, height, 0.0));
-            for (uint q = 0u; q < p.counts.y; q++)
+            float baseWidth = mix(p.size.x, p.size.y, scale), baseHeight = mix(p.size.z, p.size.w, scale);
+            bool cut = inMask(root) || inMask(root + vec3(0.0, baseHeight, 0.0));
+            for (uint q = 0u; q < cards; q++)
             {
-                float yaw = baseYaw + (q == 1u ? 1.5707963 : 0.0);
-                vec3 side = vec3(cos(yaw), 0.0, sin(yaw));
                 for (uint c = 0u; c < 4u; c++)
                 {
                     float u = float(c & 1u), v = float(c >> 1u);
-                    vec3 place = cut ? root : root + side * (u - 0.5) * width + vec3(0.0, (1.0 - v) * height, 0.0);
+                    vec3 o, clumpNormal;
+                    vec2 uv, footXz;
+                    float height, tint;
+                    // cardCorner maps c&1 to u, so evaluate with uPos when flipped to keep world-space UV parity with GrassVertex
+                    grassClumpVertex(qpos, sy, q, u, v, baseYaw, baseWidth, baseHeight, 1.0, clumps, false, o, uv, clumpNormal, footXz, height, tint);
+                    if (clumps && abs(uv.x - u) > 0.5)
+                        grassClumpVertex(qpos, sy, q, 1.0 - u, v, baseYaw, baseWidth, baseHeight, 1.0, clumps, false, o, uv, clumpNormal, footXz, height, tint);
+                    vec3 place = cut ? root : root + o;
                     if (!cut && v == 0.0) place.x += p.sway.x * sin(p.sway.y + root.x * p.sway.z);
-                    uint to = ((b * p.counts.y + q) * 4u + c) * 3u;
+                    uint to = ((b * cards + q) * 4u + c) * 3u;
                     vec3 local = place - p.corner.xyz;
                     vertices[to] = local.x;
                     vertices[to + 1u] = local.y;
@@ -836,6 +851,11 @@ sealed unsafe class TracedGrass : IDisposable
         public required bool Updatable;
 
         /// <summary>
+        /// Whether the structure was built with <see cref="GrassClumps"/> 3D clumps.
+        /// </summary>
+        public required bool Clumps;
+
+        /// <summary>
         /// The frame the structure was built.
         /// </summary>
         public long Built;
@@ -1192,6 +1212,8 @@ sealed unsafe class TracedGrass : IDisposable
                     var shownItem = _shown[entry.ShownIndex];
                     rec.AlphaTexture = shownItem.Sprite;
                     rec.Texture = shownItem.Coverage;
+                    rec.CharacterDiffuse = shownItem.Alt1;
+                    rec.CharacterHead = shownItem.Alt2;
                     _cachedRecords[entry.ShownIndex] = rec;
                 }
             }
@@ -1260,7 +1282,7 @@ sealed unsafe class TracedGrass : IDisposable
             if (builds >= maxBuilds || _bytes >= _budget) break;
 
             int blades = Math.Min(patch.Blades, MaxBlades);
-            int newTriangles = blades * (patch.Cross ? 2 : 1) * 2;
+            int newTriangles = blades * CardsOf(in patch) * 2;
             int cost = BuildCostFor(newTriangles, Sways(in patch, _eye));
             if (buildCost + cost > maxBuildCost && !(allowUrgentOne && builds == 0)) break;
 
@@ -1314,17 +1336,17 @@ sealed unsafe class TracedGrass : IDisposable
             if (!Sways(in patch, _eye)) continue;
 
             int blades = Math.Min(patch.Blades, MaxBlades);
-            if (entry.Updatable && entry.Blades == blades) continue;
+            if (entry.Updatable && entry.Blades == blades && entry.Clumps == patch.Clumps) continue;
             if (builds >= maxBuilds) continue;
 
-            int newTriangles = blades * (patch.Cross ? 2 : 1) * 2;
+            int newTriangles = blades * CardsOf(in patch) * 2;
             int cost = BuildCostFor(newTriangles, true);
             if (buildCost + cost > maxBuildCost && !(allowUrgentOne && builds == 0)) continue;
             if (_bytes >= _budget) continue;
 
             int hash = CollectCuts(patch, cuts);
             int shownIdx = entry.ShownIndex;
-            bool keepInMap = entry.InMap && entry.Blades == blades && entry.CutHash == hash;
+            bool keepInMap = entry.InMap && entry.Blades == blades && entry.CutHash == hash && entry.Clumps == patch.Clumps;
             builds++;
             triangles += newTriangles;
             buildCost += cost;
@@ -1337,7 +1359,7 @@ sealed unsafe class TracedGrass : IDisposable
             if (shownIdx >= 0 && shownIdx < _shown.Count)
             {
                 var prev = _shown[shownIdx];
-                _shown[shownIdx] = (rebuilt, prev.Sprite, prev.Sunk, prev.Coverage, prev.Born, prev.Tallest, prev.BaseSink);
+                _shown[shownIdx] = (rebuilt, prev.Sprite, prev.Alt1, prev.Alt2, prev.Sunk, prev.Coverage, prev.Born, prev.Tallest, prev.BaseSink);
             }
         }
 
@@ -1349,7 +1371,6 @@ sealed unsafe class TracedGrass : IDisposable
         if (commitReady)
         {
             foreach (var (entry, patchIdx) in _stagedShown) ShowPatch(entry, patchIdx, in patches[patchIdx]);
-
             _stagedShown.Clear();
             _lastShownCommitFrame = frame;
             committed = true;
@@ -1375,8 +1396,8 @@ sealed unsafe class TracedGrass : IDisposable
             ref readonly var patch = ref patches[patchIdx];
             if (!Sways(in patch, _eye)) continue;
 
-            int cards = patch.Cross ? 2 : 1, swayCost = entry.Blades * cards * 2;
-            if (!entry.Updatable || entry.Built == frame || entry.Blades != Math.Min(patch.Blades, MaxBlades)
+            int cards = CardsOf(in patch), swayCost = entry.Blades * cards * 2;
+            if (!entry.Updatable || entry.Built == frame || entry.Blades != Math.Min(patch.Blades, MaxBlades) || entry.Clumps != patch.Clumps
                 || swayTriangles + swayCost > swayLimit)
                 continue;
 
@@ -1488,7 +1509,7 @@ sealed unsafe class TracedGrass : IDisposable
     /// Deterministic world-space order for <see cref="_shown"/> (<see cref="Entry.Corner"/> XZ, then <see cref="Entry.FirstBlade"/>), invariant
     /// across camera turns and single-patch BLAS rebuilds.
     /// </summary>
-    static ulong ShownKey((Entry Entry, uint Sprite, float Sunk, uint Coverage, long Born, float Tallest, float BaseSink) shown)
+    static ulong ShownKey((Entry Entry, uint Sprite, uint Alt1, uint Alt2, float Sunk, uint Coverage, long Born, float Tallest, float BaseSink) shown)
     {
         ulong column = (ulong)MathF.Round((shown.Entry.Corner.X + WorldLayout.HalfWorldSize) / FoliageRenderer.RayGrassPageSize);
         ulong row = (ulong)MathF.Round((shown.Entry.Corner.Z + WorldLayout.HalfWorldSize) / FoliageRenderer.RayGrassPageSize);
@@ -1541,7 +1562,7 @@ sealed unsafe class TracedGrass : IDisposable
             var shown = CollectionsMarshal.AsSpan(_shown);
             for (int i = 0; i < n; i++)
             {
-                var (entry, sprite, sunk, coverage, born, tallest, baseSink) = shown[i];
+                var (entry, sprite, alt1, alt2, sunk, coverage, born, tallest, baseSink) = shown[i];
                 if (_appearFade > 0f && born > 0)
                 {
                     float rise = SunkAt(born, tallest, now);
@@ -1553,6 +1574,8 @@ sealed unsafe class TracedGrass : IDisposable
                 var record = entry.Record;
                 record.AlphaTexture = sprite;
                 record.Texture = coverage;
+                record.CharacterDiffuse = alt1;
+                record.CharacterHead = alt2;
                 _cachedRecords[i] = record;
             }
             _cachedEmitCount = n;
@@ -1693,7 +1716,7 @@ sealed unsafe class TracedGrass : IDisposable
     /// </summary>
     void ShowPatch(Entry entry, int index, in FoliageRenderer.RayGrassPatch patch)
     {
-        _shown.Add((entry, patch.Sprite, patch.Sunk, patch.Coverage, patch.Born, patch.Size.W, patch.BaseSink));
+        _shown.Add((entry, patch.Sprite, patch.AltSprite1, patch.AltSprite2, patch.Sunk, patch.Coverage, patch.Born, patch.Size.W, patch.BaseSink));
         if (patch.Sway != 0f && patch.Distance <= SwayReach + GridPad) _swayCandidates.Add((index, entry));
 
         var corner = new Vector2(patch.Corner.X, patch.Corner.Z);
@@ -1765,10 +1788,10 @@ sealed unsafe class TracedGrass : IDisposable
 
             // Current left this patch's masks in pageCuts. A structure built this frame stands as built; a held one of another blade count does not
             // match the arena any more.
-            int cards = patch.Cross ? 2 : 1, swayCost = entry.Blades * cards * 2;
+            int cards = CardsOf(in patch), swayCost = entry.Blades * cards * 2;
             int swayLimit = Math.Max(150_000, MaxSwayTriangles - buildCost * 3);
             if (!Sways(in patch, _eye) || !entry.Updatable || entry.Built == frame || entry.Blades != Math.Min(patch.Blades, MaxBlades)
-                || swayTriangles + swayCost > swayLimit)
+                || entry.Clumps != patch.Clumps || swayTriangles + swayCost > swayLimit)
                 continue;
 
             swayTriangles += swayCost;
@@ -1818,9 +1841,10 @@ sealed unsafe class TracedGrass : IDisposable
         if (have) entry!.LastUsed = frame;
 
         // A patch come within the sway's reach is built again to be refittable.
-        if (have && entry!.Blades == blades && entry.CutHash == hash && (entry.Updatable || !Sways(patch, _eye))) return entry;
+        if (have && entry!.Blades == blades && entry.CutHash == hash && entry.Clumps == patch.Clumps && (entry.Updatable || !Sways(patch, _eye)))
+            return entry;
 
-        int newTriangles = blades * (patch.Cross ? 2 : 1) * 2;
+        int newTriangles = blades * CardsOf(in patch) * 2;
         int cost = BuildCostFor(newTriangles, Sways(in patch, _eye));
         if (builds >= maxBuilds || (buildCost + cost > maxBuildCost && !(allowUrgentOne && builds == 0)))
         {
@@ -1991,7 +2015,7 @@ sealed unsafe class TracedGrass : IDisposable
     Entry Build(Func<IGpuCommandList> open, FoliageRenderer foliage, in FoliageRenderer.RayGrassPatch patch, int blades, int hash, long frame,
         ref CommandList? list)
     {
-        int cards = patch.Cross ? 2 : 1, quads = blades * cards;
+        int cards = CardsOf(in patch), quads = blades * cards;
         var vertices = DeviceBuffer.Create(_ctx, (ulong)quads * VerticesPerQuad * 12, BufferUse.Storage | BufferUse.RayInput, "traced grass vertices");
         var cmd = list ??= (CommandList)open();
         bool updatable = Sways(patch, _eye);
@@ -2014,6 +2038,7 @@ sealed unsafe class TracedGrass : IDisposable
             Built = frame,
             Geometry = geometry,
             Updatable = updatable,
+            Clumps = patch.Clumps,
             Record = new GeometryRecord
             {
                 Vertices = vertexAddress,
@@ -2021,6 +2046,7 @@ sealed unsafe class TracedGrass : IDisposable
                 Stride = 12,
                 Kind = GeometryRecord.Grass,
                 AlphaThreshold = SpriteThreshold,
+                CharacterTint = (uint)cards,
             },
         };
         _entries[patch.Key] = entry;
@@ -2089,7 +2115,7 @@ sealed unsafe class TracedGrass : IDisposable
             Corner = new Vector4(patch.Corner, patch.YSpan),
             Sway = new Vector4(sway.X, sway.Y, sway.Z, FoliageRenderer.RayGrassPageSize),
             Blades = (uint)count,
-            Cards = (uint)cards,
+            Cards = (uint)cards | (patch.Clumps ? 1u << 16 : 0u),
             Cuts = (uint)cuts.Count,
             First = patch.FirstBlade,
         };

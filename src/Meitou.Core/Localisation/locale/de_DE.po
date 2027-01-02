@@ -18712,3 +18712,18 @@ msgstr "Maximale K.-o.-Dauer (Minuten)"
 
 msgid "Maximum knockout timer in minutes at 1x speed (0: uncapped). Recovery coma and blood loss still apply."
 msgstr "Maximaler Bewusstlosigkeits-Timer in Minuten bei 1x-Geschwindigkeit (0: unbegrenzt). Erholungskoma und Blutverlust gelten weiterhin."
+
+msgid "Grass clumps"
+msgstr "Grasbüschel"
+
+msgid "flat cards"
+msgstr "flache Karten"
+
+msgid "3D clumps"
+msgstr "3D-Büschel"
+
+msgid "Turns flat one- and two-plane grass cards into arched, offset multi-plane clumps with soft base fade, varied sizes and mixed textures."
+msgstr "Verwandelt flache ein- und zweiflächige Graskarten in gebogene, versetzte mehrflächige Büschel mit weichem Bodenübergang, variierenden Größen und gemischten Texturen."
+
+msgid "the game draws each grass tuft as one or two strictly vertical, identical cards crossing dead-centre; Meitou turns every tuft into an arched multi-plane 3D clump with offset centres, varied plane sizes, soft base fade, radial dome shading and mixed sibling textures (docs/render-foliage.md \"Grass clumps\")"
+msgstr "das Spiel zeichnet jeden Grasbüschel als eine oder zwei streng senkrechte, identische Karten, die sich genau in der Mitte kreuzen; Meitou verwandelt jeden Büschel in einen gebogenen mehrflächigen 3D-Büschel mit versetzten Mitten, variierenden Flächengrößen, weichem Bodenübergang, radialer Kuppelschattierung und gemischten verwandten Texturen (docs/render-foliage.md \"Grass clumps\")"

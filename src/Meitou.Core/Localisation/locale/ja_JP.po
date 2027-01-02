@@ -18704,3 +18704,18 @@ msgstr "最大気絶時間（分）"
 
 msgid "Maximum knockout timer in minutes at 1x speed (0: uncapped). Recovery coma and blood loss still apply."
 msgstr "等速時の気絶タイマーの上限（分）（0：上限なし）。回復昏睡と失血による気絶は引き続き適用されます。"
+
+msgid "Grass clumps"
+msgstr "立体草むら"
+
+msgid "flat cards"
+msgstr "平面カード"
+
+msgid "3D clumps"
+msgstr "3D草むら"
+
+msgid "Turns flat one- and two-plane grass cards into arched, offset multi-plane clumps with soft base fade, varied sizes and mixed textures."
+msgstr "1枚または2枚の平面的な草カードを、位置をずらして外側にアーチ状に曲げ、根元のなじみ・大きさの変化・テクスチャ混合を加えた多面の立体的な草むらにします。"
+
+msgid "the game draws each grass tuft as one or two strictly vertical, identical cards crossing dead-centre; Meitou turns every tuft into an arched multi-plane 3D clump with offset centres, varied plane sizes, soft base fade, radial dome shading and mixed sibling textures (docs/render-foliage.md \"Grass clumps\")"
+msgstr "原作では草の株を完全に垂直で同一の1枚または2枚のカードが中央で交差する形で描画します。Meitouではすべての株を、中心をずらし面ごとに大きさを変えて外側にアーチ状に広げ、柔らかな根元フェード・放射状ドーム法線陰影・同系統テクスチャの混合を加えた多面の3D草むらにします (docs/render-foliage.md \"Grass clumps\")"

@@ -1888,6 +1888,7 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
             toggles.Add(WorldFrame.GrassCover(_foliage));
             WorldFrame.AddImpostorGroupToggles(toggles, _foliage);
             toggles.Add(SwitchToggle("grassbend"));
+            toggles.Add(SwitchToggle("grassclumps"));
             toggles.Add(SwitchToggle("impostors"));
         }
         sliders.Add(new Slider(WorldFrame.TerrainErrorSlider, 1, 32, () => host.Render.TerrainPixelError,

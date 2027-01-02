@@ -62,7 +62,7 @@ sealed unsafe class MetalTracedGrass(MetalContext ctx) : IDisposable
     /// <summary>
     /// The patches in this frame's scene, with their sprites and how far they still stand below the ground.
     /// </summary>
-    readonly List<(Entry Entry, uint Sprite, float Sunk, uint Coverage)> _shown = [];
+    readonly List<(Entry Entry, uint Sprite, uint Alt1, uint Alt2, float Sunk, uint Coverage)> _shown = [];
 
     /// <summary>
     /// This frame's expansions: the patch, its entry, the blades and cards, the sway (a length of 0: at rest), whether its structure is built
@@ -191,7 +191,7 @@ sealed unsafe class MetalTracedGrass(MetalContext ctx) : IDisposable
         /// <summary>
         /// See <see cref="Corner"/>.
         /// </summary>
-        public required bool Updatable;
+        public required bool Updatable, Clumps;
 
         /// <summary>
         /// The update it was built in and last shown in.
@@ -352,13 +352,13 @@ sealed unsafe class MetalTracedGrass(MetalContext ctx) : IDisposable
                 continue;
             }
 
-            _shown.Add((entry, patch.Sprite, patch.Sunk, patch.Coverage));
+            _shown.Add((entry, patch.Sprite, patch.AltSprite1, patch.AltSprite2, patch.Sunk, patch.Coverage));
             _tallest = MathF.Max(_tallest, patch.Size.W);
 
-            int cards = patch.Cross ? 2 : 1, swayCost = entry.Blades * cards * 2;
+            int cards = TracedGrass.CardsOf(in patch), swayCost = entry.Blades * cards * 2;
             int swayLimit = Math.Max(150_000, TracedGrass.MaxSwayTriangles - buildCost * 3);
             bool swayable = TracedGrass.Sways(patch, _eye) && entry.Updatable && entry.Built != _frame
-                && entry.Blades == Math.Min(patch.Blades, TracedGrass.MaxBlades);
+                && entry.Blades == Math.Min(patch.Blades, TracedGrass.MaxBlades) && entry.Clumps == patch.Clumps;
             if (!swayable || swayTriangles + swayCost > swayLimit) continue;
 
             swayTriangles += swayCost;
@@ -383,10 +383,11 @@ sealed unsafe class MetalTracedGrass(MetalContext ctx) : IDisposable
         if (have) entry!.LastUsed = _frame;
 
         // A patch come within the sway's reach is built again to be refittable.
-        if (have && entry!.Blades == blades && entry.CutHash == hash && (entry.Updatable || !TracedGrass.Sways(patch, _eye)))
+        if (have && entry!.Blades == blades && entry.CutHash == hash && entry.Clumps == patch.Clumps
+            && (entry.Updatable || !TracedGrass.Sways(patch, _eye)))
             return entry;
 
-        int cards = patch.Cross ? 2 : 1, newTriangles = blades * cards * 2;
+        int cards = TracedGrass.CardsOf(in patch), newTriangles = blades * cards * 2;
         int cost = TracedGrass.BuildCostFor(newTriangles, TracedGrass.Sways(in patch, _eye));
         if (builds >= maxBuilds || (buildCost + cost > maxBuildCost && !(allowUrgentOne && builds == 0))) return entry;
         if (_bytes >= _budget && !MakeRoom(patch.Distance)) return entry;
@@ -454,12 +455,12 @@ sealed unsafe class MetalTracedGrass(MetalContext ctx) : IDisposable
         var record = new GeometryRecord
         {
             Vertices = vertices.GpuAddress, Indices = _indices.GpuAddress, Stride = 12, Kind = GeometryRecord.Grass,
-            AlphaThreshold = TracedGrass.SpriteThreshold,
+            AlphaThreshold = TracedGrass.SpriteThreshold, CharacterTint = (uint)cards,
         };
         var entry = new Entry
         {
             Vertices = vertices, Geometry = geometry, Record = record, Corner = patch.Corner, Blades = blades, CutHash = hash,
-            Updatable = TracedGrass.Sways(patch, _eye), Built = _frame, LastUsed = _frame,
+            Updatable = TracedGrass.Sways(patch, _eye), Clumps = patch.Clumps, Built = _frame, LastUsed = _frame,
         };
         _bytes += entry.Bytes;
         return entry;
@@ -559,7 +560,7 @@ sealed unsafe class MetalTracedGrass(MetalContext ctx) : IDisposable
     public void Emit(Action<MetalBottomLevel, Matrix4x4, byte, uint> add, List<GeometryRecord> records, Vector3 origin, int maxInstances,
         int maxRecords, Func<int> instances, uint options)
     {
-        foreach (var (entry, sprite, sunk, coverage) in _shown)
+        foreach (var (entry, sprite, alt1, alt2, sunk, coverage) in _shown)
         {
             if (entry.Structure is not { } structure) continue;
             if (instances() >= maxInstances || records.Count >= maxRecords) break;
@@ -567,6 +568,8 @@ sealed unsafe class MetalTracedGrass(MetalContext ctx) : IDisposable
             var record = entry.Record;
             record.AlphaTexture = sprite;
             record.Texture = coverage;
+            record.CharacterDiffuse = alt1;
+            record.CharacterHead = alt2;
             var level = new MetalBottomLevel(structure, [record], [], [structure.NativePtr, entry.Vertices.NativePtr, _indices.NativePtr], []);
             add(level, Matrix4x4.CreateTranslation(entry.Corner - origin - new Vector3(0, sunk, 0)), TracedSunShaders.Grass, options);
             records.Add(record);

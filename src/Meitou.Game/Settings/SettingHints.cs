@@ -232,6 +232,7 @@ static class SettingHints
             + "grassy areas.",
         WorldFrame.GrassCoverSwitch => "Keeps thin grass visible at long distances instead of fading out early.",
         "Interactive grass" => "Grass bends and parts around nearby characters and animals, then springs back.",
+        "Grass clumps" => "Turns flat one- and two-plane grass cards into arched, offset multi-plane clumps with soft base fade, varied sizes and mixed textures.",
         WorldFrame.NearTreeFadeSwitch => "Fades out large trees near the camera around the centre of the screen so they don't block your view. Off "
             + "by default in photo mode.",
         WorldFrame.ImpostorVegetationSwitch => "Draws distant trees, plants and bushes as baked billboards. Turn off to keep full 3D meshes.",

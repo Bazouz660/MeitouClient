@@ -88,6 +88,7 @@ sealed class FeatureGrouping(SettingsMenu menu)
             WorldFrame.ImpostorRuinsSwitch, WorldFrame.ImpostorDebrisSwitch, WorldFrame.ImpostorResourcesSwitch]),
         new(WorldFrame.GrassCoverSwitch, WorldFrame.GrassCoverSwitch, []),
         new("Interactive grass", "Interactive grass", []),
+        new("Grass clumps", "Grass clumps", []),
         new(WorldFrame.NearTreeFadeSwitch, WorldFrame.NearTreeFadeSwitch, [WorldFrame.NearTreeFadeDistanceSlider]),
 
         // Objects

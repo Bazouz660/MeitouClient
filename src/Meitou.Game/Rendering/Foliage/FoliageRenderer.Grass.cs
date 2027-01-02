@@ -76,14 +76,18 @@ public sealed unsafe partial class FoliageRenderer
 
                 // As Patch does on each call: counts as use, and brings an unloaded texture back.
                 uint spriteId = sprite?.Key ?? 0, colourId = colour?.Key ?? 0;
+                bool clumps = GrassClumps.AppliesTo(g);
+                var (alt1Id, alt2Id) = clumps ? SiblingSprites(state, i, spriteId) : (spriteId, spriteId);
                 bool wind = patch.Layer.Wind;
                 bool isActive = spriteId != 0 && (!motion || (wind && g.SwayLength != 0) || GrassBend.Moving);
                 bool hasColour = !motion && options.Textures && colourId != 0;
                 uint flags = (g.CrossQuads ? FoliageGrassShaders.FlagCross : 0) | (hasColour ? FoliageGrassShaders.FlagColourMap : 0) |
                     (!motion && coverage ? FoliageGrassShaders.FlagCoverage : 0) |
                     (!motion && options.Wireframe == 2 ? FoliageGrassShaders.FlagWireframe : 0) |
-                    (isActive ? FoliageGrassShaders.FlagActive : 0);
+                    (isActive ? FoliageGrassShaders.FlagActive : 0) |
+                    (clumps ? FoliageGrassShaders.FlagClumps : 0);
                 if (isActive) active++;
+                bool drawTextures = motion || options.Textures;
                 _grassPatchRows.Add(new GrassPatchRow
                 {
                     Size = new Vector4(g.QuadMinWidth, g.QuadMaxWidth, g.QuadMinHeight, g.QuadMaxHeight),
@@ -92,9 +96,12 @@ public sealed unsafe partial class FoliageRenderer
                     Range = GrassRange(patch),
                     Dense = GrassDenseRange(patch),
                     Flags = flags,
-                    Sprite = motion || options.Textures ? spriteId : 0,
+                    Sprite = drawTextures ? spriteId : 0,
                     ColourMap = hasColour ? colourId : 0,
-                    VertexCount = g.CrossQuads ? 12u : 6u,
+                    VertexCount = GrassClumps.VerticesFor(g),
+                    AltSprite1 = drawTextures ? alt1Id : 0,
+                    AltSprite2 = drawTextures ? alt2Id : 0,
+                    NearVertexCount = GrassClumps.NearVerticesFor(g),
                 });
             }
         }
@@ -112,6 +119,8 @@ public sealed unsafe partial class FoliageRenderer
         {
             ref var r = ref rows[i];
             r.Sprite = Texture(r.Sprite);
+            r.AltSprite1 = Texture(r.AltSprite1);
+            r.AltSprite2 = Texture(r.AltSprite2);
             r.ColourMap = Texture(r.ColourMap);
             r.NearDepth = nearDepth;
         }

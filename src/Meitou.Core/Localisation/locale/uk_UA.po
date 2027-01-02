@@ -18708,3 +18708,18 @@ msgstr "Макс. тривалість нокауту (хвилини)"
 
 msgid "Maximum knockout timer in minutes at 1x speed (0: uncapped). Recovery coma and blood loss still apply."
 msgstr "Максимальний таймер непритомності у хвилинах на швидкості 1x (0: без обмеження). Відновна кома та крововтрата й надалі діють."
+
+msgid "Grass clumps"
+msgstr "Об'ємні пучки трави"
+
+msgid "flat cards"
+msgstr "пласкі картки"
+
+msgid "3D clumps"
+msgstr "3D-пучки"
+
+msgid "Turns flat one- and two-plane grass cards into arched, offset multi-plane clumps with soft base fade, varied sizes and mixed textures."
+msgstr "Перетворює пласкі одно- та двоплощинні картки трави на вигнуті багатоплощинні пучки зі зміщеним центром, м'яким розчиненням біля основи, різним розміром і змішаними текстурами."
+
+msgid "the game draws each grass tuft as one or two strictly vertical, identical cards crossing dead-centre; Meitou turns every tuft into an arched multi-plane 3D clump with offset centres, varied plane sizes, soft base fade, radial dome shading and mixed sibling textures (docs/render-foliage.md \"Grass clumps\")"
+msgstr "гра малює кожен пучок трави як одну або дві строго вертикальні однакові картки, що перетинаються рівно по центру; Meitou перетворює кожен пучок на вигнутий багатоплощинний 3D-кущ зі зміщеними центрами, різним розміром площин, м'яким розчиненням біля основи, радіальним купольним затіненням та змішаними спорідненими текстурами (docs/render-foliage.md \"Grass clumps\")"

@@ -610,6 +610,11 @@ public static class Enhancements
             () => Foliage.GrassBend.Enabled, v => Foliage.GrassBend.Enabled = v,
             "the game's grass sways only with the wind and passes straight through characters; Meitou parts and bends blades away under nearby "
                 + "characters and animals, then lets them spring back (docs/render-foliage.md \"Interactive grass\")"),
+        new("grassclumps", "Grass clumps", "flat cards", "3D clumps",
+            () => Foliage.GrassClumps.Enabled, v => Foliage.GrassClumps.Enabled = v,
+            "the game draws each grass tuft as one or two strictly vertical, identical cards crossing dead-centre; Meitou turns every tuft into an "
+                + "arched multi-plane 3D clump with offset centres, varied plane sizes, soft base fade, radial dome shading and mixed sibling textures "
+                + "(docs/render-foliage.md \"Grass clumps\")"),
     ];
 
     #endregion

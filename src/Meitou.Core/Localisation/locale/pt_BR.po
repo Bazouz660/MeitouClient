@@ -18954,3 +18954,18 @@ msgstr "Duração máxima de nocaute (minutos)"
 
 msgid "Maximum knockout timer in minutes at 1x speed (0: uncapped). Recovery coma and blood loss still apply."
 msgstr "Temporizador máximo de inconsciência em minutos na velocidade 1x (0: sem limite). Coma de recuperação e perda de sangue continuam valendo."
+
+msgid "Grass clumps"
+msgstr "Tufos de grama"
+
+msgid "flat cards"
+msgstr "planos retos"
+
+msgid "3D clumps"
+msgstr "tufos 3D"
+
+msgid "Turns flat one- and two-plane grass cards into arched, offset multi-plane clumps with soft base fade, varied sizes and mixed textures."
+msgstr "Transforma cartões planos de grama de um ou dois planos em tufos arqueados de vários planos deslocados, com base suavizada, tamanhos variados e texturas misturadas."
+
+msgid "the game draws each grass tuft as one or two strictly vertical, identical cards crossing dead-centre; Meitou turns every tuft into an arched multi-plane 3D clump with offset centres, varied plane sizes, soft base fade, radial dome shading and mixed sibling textures (docs/render-foliage.md \"Grass clumps\")"
+msgstr "o jogo desenha cada tufo de grama como um ou dois cartões estritamente verticais e idênticos cruzando bem no centro; o Meitou transforma cada tufo em um conjunto 3D arqueado de vários planos com centros deslocados, tamanhos variados, base suavizada, sombreamento radial em cúpula e texturas irmãs misturadas (docs/render-foliage.md \"Grass clumps\")"

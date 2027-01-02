@@ -431,7 +431,7 @@ sealed class LookPresets(SettingsMenu menu)
             or "Moving shadows"
             or "Bloody footprints" or "Blood on weapons and gear" or "Water beads" or "Metal on buildings" or "Metal on characters"
             or "Fires by day" or "Skin sheen and glow" or "Eye catchlights" or "Anti-aliasing: 0 off 1 FXAA 2 SMAA 3 TAA 4 FSR 5 DLSS" or "Draw distances"
-            or WorldFrame.DepthOfFieldSwitch => "Medium impact",
+            or WorldFrame.DepthOfFieldSwitch or "Grass clumps" => "Medium impact",
         "Night air" or "Night sky" or "Skin" or "Rock smoothing (tessellation)" or "Cloud shadows in fog" or "Bloom strength (0 = game)" or "Lit dust"
             or WorldFrame.BloomSwitch or "Heat haze" or "Blood cells" or WorldFrame.BloodDrawsSlider or "Item icons" or "Fog" or "Bolt tracers"
             or "Water contact foam, wakes and ripples" or "Water surface shadows" or "Physical water shading"

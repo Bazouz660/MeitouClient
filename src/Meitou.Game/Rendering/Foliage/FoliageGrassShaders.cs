@@ -22,12 +22,13 @@ public static partial class FoliageGrassShaders
     /// <summary>
     /// Bit flags of <see cref="GrassPatchRow.Flags"/>.
     /// </summary>
-    public const uint FlagCross = 1, FlagColourMap = 2, FlagCoverage = 4, FlagWireframe = 8, FlagActive = 16;
+    public const uint FlagCross = 1, FlagColourMap = 2, FlagCoverage = 4, FlagWireframe = 8, FlagActive = 16, FlagClumps = 32;
 
     /// <summary>
-    /// The blades of a draw sit 16 vertices apart in the patch table: <c>firstVertex = row * 16</c>, <c>gl_VertexIndex &gt;&gt; 4</c> is the row.
+    /// The blades of a draw sit 128 vertices apart in the patch table: <c>firstVertex = row * 128</c> (plus 32 for near 1x2 arched strips),
+    /// <c>gl_VertexIndex &gt;&gt; 7</c> is the row.
     /// </summary>
-    public const int RowShift = 4;
+    public const int RowShift = 7;
 
     /// <summary>
     /// The kernels' shared head: the slot, zone, patch and draw records and the view's, slots' and tables' buffers.
@@ -37,7 +38,7 @@ public static partial class FoliageGrassShaders
         layout(local_size_x = 256) in;
         struct Slot { float x0; float z0; float yMin; float yMax; uint firstBlade; uint count; uint zone; uint local; uint tie; float born; };
         struct Zone { uint patchBase; uint patchCount; };
-        struct Patch { vec4 size; vec4 colourBounds; float sway; float range; float dense; uint flags; uint sprite; uint colourMap; uint nearDepth; uint vertexCount; };
+        struct Patch { vec4 size; vec4 colourBounds; float sway; float range; float dense; uint flags; uint sprite; uint colourMap; uint nearDepth; uint vertexCount; uint altSprite1; uint altSprite2; uint nearVertexCount; uint pad1; };
         struct Draw { uint vertexCount; uint instanceCount; uint firstVertex; uint firstInstance; };
         layout(std430, set = 0, binding = 0) readonly buffer View {
             vec4 planes[8]; vec2 eye; uint planeCount; uint slotCount; float pageSize; float motionScale;
@@ -155,8 +156,8 @@ public static partial class FoliageGrassShaders
             // 1500 units the grass a camera looks at drew sparse and squat.
             // Thin the requested density once, then cap it at the blades already uploaded while a nearer page is prepared.
             shown = min(int(slot.count), max(int(float(shown) * clamp(pt.dense / max(d, 1.0), 0.125, 1.0)), 1));
-            // A blade stands on the page; half its widest quad and its sway reach past it.
-            float past = 0.5 * pt.size.y + abs(pt.sway) + 1.0;
+            // A blade stands on the page; half its widest quad (plus offset and outward arch for 3D clumps) and its sway reach past it.
+            float past = ((pt.flags & 32u) != 0u ? (0.95 * pt.size.y + 0.65 * pt.size.w) : (0.5 * pt.size.y)) + abs(pt.sway) + 1.0;
             if (PageOccluded(vec3(slot.x0 - past, minY, slot.z0 - past), vec3(maxX + past, maxY, maxZ + past))) return;
             uint place = atomicAdd(counters[0], 1u);
             keys[place] = uvec4(floatBitsToUint(d), slot.tie, uint(shown), row);
@@ -201,7 +202,13 @@ public static partial class FoliageGrassShaders
             }
             if (!valid) return;
             Slot sl = slots[firsts[s]];
-            draws[rank] = Draw(patches[mine.w].vertexCount, mine.z, mine.w << 4, sl.firstBlade);
+            Patch pt = patches[mine.w];
+            float d = uintBitsToFloat(mine.x);
+            bool clumps = (pt.flags & 32u) != 0u;
+            bool curved = clumps && pt.nearVertexCount > pt.vertexCount && d < 300.0;
+            uint vc = curved ? pt.nearVertexCount : (clumps && d >= 650.0 ? min(pt.vertexCount, 12u) : pt.vertexCount);
+            uint fv = (mine.w << 7) + (curved ? 32u : 0u);
+            draws[rank] = Draw(vc, mine.z, fv, sl.firstBlade);
             // The fade in (view.appear: clock, fade length, bend reach, terrain-relief root sink): a page whose blades came in less than that ago stands
             // lower by the rest of its tallest blade; while terrain displacement is active, patches also sink slightly (capped at 16 % of mean height)
             // so blades over negative relief troughs stay planted.
@@ -228,7 +235,7 @@ public static partial class FoliageGrassShaders
     /// The patch table's declaration in the blade programs (set 0, binding <see cref="Binding"/>).
     /// </summary>
     const string PatchBlock = """
-        struct GrassPatch { vec4 size; vec4 colourBounds; float sway; float range; float dense; uint flags; uint sprite; uint colourMap; uint nearDepth; uint vertexCount; };
+        struct GrassPatch { vec4 size; vec4 colourBounds; float sway; float range; float dense; uint flags; uint sprite; uint colourMap; uint nearDepth; uint vertexCount; uint altSprite1; uint altSprite2; uint nearVertexCount; uint pad1; };
         layout(std430, set = 0, binding = 6) readonly buffer GrassPatches { GrassPatch rows[]; } grassPatches;
 
         """;
@@ -268,11 +275,14 @@ public static partial class FoliageGrassShaders
         ["uFrequency"] = "2.0",
         ["uDense"] = Row("dense"),
         ["uCross"] = Flag(FlagCross),
+        ["uClumps"] = Flag(FlagClumps),
         ["uHasColourMap"] = Flag(FlagColourMap),
         ["uCoverage"] = Flag(FlagCoverage),
         ["uWireframe"] = Flag(FlagWireframe),
         ["uGrassDepthOnly"] = "(view.previousTime < -0.5)",
         ["uSprite"] = Tex("sprite"),
+        ["uAltSprite1"] = Tex("altSprite1"),
+        ["uAltSprite2"] = Tex("altSprite2"),
         ["uColourMap"] = Tex("colourMap"),
         ["uNearDepth"] = Tex("nearDepth"),
     };
@@ -293,7 +303,7 @@ public static partial class FoliageGrassShaders
             throw new InvalidOperationException("FoliageGrassShaders: the native prelude changed");
         text = text.Replace("#version 450\n", "#version 460\n");
         text = text.Replace(PreludeEnd,
-            $"#define gl_VertexID (gl_VertexIndex & 15)\n#define GRASS_ROW (uint(gl_VertexIndex) >> {RowShift})\nflat out uint vRow;\n{PatchBlock}{BoundsBlock}");
+            $"#define gl_VertexID (gl_VertexIndex & 127)\n#define GRASS_ROW (uint(gl_VertexIndex) >> {RowShift})\nflat out uint vRow;\n{PatchBlock}{BoundsBlock}");
         var main = MainRegex().Match(text);
         if (!main.Success)
             throw new InvalidOperationException("FoliageGrassShaders: no main() in the blade vertex program");
@@ -301,11 +311,18 @@ public static partial class FoliageGrassShaders
     }
 
     /// <summary>
-    /// A fragment program ported with the patch row from the vertex stage's flat <c>vRow</c>.
+    /// A fragment program ported with the patch row from the vertex stage's flat <c>vRow</c>, collapsing the 3-way sibling sprite ternary into a
+    /// single bindless <c>texture()</c> instruction so waves never execute three separate <c>nonuniformEXT</c> waterfall loops.
     /// </summary>
     static string Fragment(string legacy)
     {
-        string text = NativeShaders.Port(legacy, NativeShaders.Map(Map), PushMembers);
+        string replaced = SpriteFetchRegex().Replace(legacy,
+            "uint spriteIdx = (vPlane == 1u || vPlane == 5u) ? grassPatches.rows[GRASS_ROW].altSprite1\n"
+            + "        : (vPlane == 3u ? grassPatches.rows[GRASS_ROW].altSprite2 : grassPatches.rows[GRASS_ROW].sprite);\n"
+            + "    vec4 d = texture(textures2D[nonuniformEXT(spriteIdx)], vUv);");
+        if (ReferenceEquals(replaced, legacy))
+            throw new InvalidOperationException("FoliageGrassShaders: sprite fetch pattern not found");
+        string text = NativeShaders.Port(replaced, NativeShaders.Map(Map), PushMembers);
         if (!text.Contains(PreludeEnd))
             throw new InvalidOperationException("FoliageGrassShaders: the native prelude changed");
         return text.Replace(PreludeEnd, $"{PreludeEnd}flat in uint vRow;\n#define GRASS_ROW vRow\n{PatchBlock}");
@@ -338,6 +355,13 @@ public static partial class FoliageGrassShaders
     /// </summary>
     [GeneratedRegex(@"void\s+main\s*\(\s*\)\s*\{")]
     private static partial Regex MainRegex();
+
+    /// <summary>
+    /// Matches the legacy three-way sibling sprite sample in <see cref="FoliageShaders.GrassFragment"/> and
+    /// <see cref="FoliageShaders.GrassMotionFragment"/>.
+    /// </summary>
+    [GeneratedRegex(@"vec4\s+d\s*=\s*\(vPlane\s*==\s*1u\s*\|\|\s*vPlane\s*==\s*5u\)\s*\?\s*texture\(uAltSprite1,\s*vUv\)\s*:\s*\(vPlane\s*==\s*3u\s*\?\s*texture\(uAltSprite2,\s*vUv\)\s*:\s*texture\(uSprite,\s*vUv\)\)\s*;")]
+    private static partial Regex SpriteFetchRegex();
 }
 
 /// <summary>
@@ -402,12 +426,22 @@ public struct GrassPatchRow
     /// </summary>
     public float Dense;
     /// <summary>
-    /// The flags, the sprite's, colour map's and near depth's bindless indices, and the vertices per blade (12 for crossed quads, else 6).
+    /// The flags, the sprite's, colour map's and near depth's bindless indices, and the vertices per blade (24 for clumps, else 12 or 6).
     /// </summary>
     public uint Flags, Sprite, ColourMap, NearDepth, VertexCount;
+    /// <summary>
+    /// Secondary plane sibling sprites for 3D clumps (falling back to <see cref="Sprite"/>), near arched vertex count (72 for sparse/normal, 36 for
+    /// dense carpets, equal to <see cref="VertexCount"/> when un-clumped), and std430 tail padding.
+    /// </summary>
+    public uint AltSprite1, AltSprite2, NearVertexCount, Pad1;
 
     /// <summary>
-    /// The row's size in bytes.
+    /// Legacy 64-byte constant kept for API compatibility; use <see cref="RowBytes"/> for the current struct size.
     /// </summary>
     public const int Size64 = 64;
+
+    /// <summary>
+    /// The row's size in bytes (std430, 80 bytes).
+    /// </summary>
+    public const int RowBytes = 80;
 }

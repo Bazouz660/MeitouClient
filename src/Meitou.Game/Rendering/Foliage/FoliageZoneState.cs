@@ -105,6 +105,12 @@ sealed class FoliageZoneState
     public (WorldTexture? Sprite, WorldTexture? ColourMap)[] PatchTextures = [];
 
     /// <summary>
+    /// Compatible sibling patch indices in <see cref="Patches"/> (up to two, <c>-1</c> when none) for mixing sprites across secondary clump planes
+    /// (<see cref="GrassClumps"/>), computed once when <see cref="Patches"/> are set.
+    /// </summary>
+    public (int First, int Second)[] PatchSiblings = [];
+
+    /// <summary>
     /// This zone's number in the GPU grass tables (<see cref="FoliageGrassGpu"/>'s slots name it), -1 before its first page is placed.
     /// </summary>
     public int GrassZone = -1;

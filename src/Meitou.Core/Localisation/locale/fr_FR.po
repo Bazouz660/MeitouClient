@@ -18712,3 +18712,18 @@ msgstr "Durée maximale d'assommement (minutes)"
 
 msgid "Maximum knockout timer in minutes at 1x speed (0: uncapped). Recovery coma and blood loss still apply."
 msgstr "Durée maximale du minuteur d'inconscience en minutes à vitesse 1x (0 : sans limite). Le coma de récupération et la perte de sang s'appliquent toujours."
+
+msgid "Grass clumps"
+msgstr "Touffes d'herbe"
+
+msgid "flat cards"
+msgstr "cartes plates"
+
+msgid "3D clumps"
+msgstr "touffes 3D"
+
+msgid "Turns flat one- and two-plane grass cards into arched, offset multi-plane clumps with soft base fade, varied sizes and mixed textures."
+msgstr "Transforme les cartes d'herbe plates à un ou deux plans en touffes arquées multiplans décalées, à base fondue, tailles variées et textures mélangées."
+
+msgid "the game draws each grass tuft as one or two strictly vertical, identical cards crossing dead-centre; Meitou turns every tuft into an arched multi-plane 3D clump with offset centres, varied plane sizes, soft base fade, radial dome shading and mixed sibling textures (docs/render-foliage.md \"Grass clumps\")"
+msgstr "le jeu dessine chaque touffe d'herbe sous forme d'une ou deux cartes strictement verticales et identiques se croisant en plein centre ; Meitou transforme chaque touffe en un volume 3D arqué multiplans aux centres décalés, tailles variées, base fondue en douceur, ombrage en dôme radial et textures voisines mélangées (docs/render-foliage.md \"Grass clumps\")"

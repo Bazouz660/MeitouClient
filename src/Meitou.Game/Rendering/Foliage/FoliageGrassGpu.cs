@@ -689,7 +689,7 @@ public sealed unsafe class FoliageGrassGpu : IDisposable
         b[1] = new GpuBufferBinding(_slots.Handle, 0, _slots.Size);
         b[2] = new GpuBufferBinding(_counts!.Handle, 0, _counts.Size);
         b[3] = new GpuBufferBinding(tables.Zones.Handle, tables.Zones.Offset, (ulong)Math.Max(tables.ZoneCount, 1) * 8);
-        b[4] = new GpuBufferBinding(tables.Patches.Handle, tables.Patches.Offset, (ulong)tables.PatchCount * GrassPatchRow.Size64);
+        b[4] = new GpuBufferBinding(tables.Patches.Handle, tables.Patches.Offset, (ulong)tables.PatchCount * GrassPatchRow.RowBytes);
         b[5] = new GpuBufferBinding(keys.Buffer, keys.Offset, (ulong)n * 16);
         b[6] = new GpuBufferBinding(draws.Buffer, draws.Offset, (ulong)n * 16);
         b[7] = new GpuBufferBinding(counters.Buffer, counters.Offset, 16);

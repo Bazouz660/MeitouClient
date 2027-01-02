@@ -68,7 +68,7 @@ static class Shaders
         float groundGridHeight(sampler2D s, vec2 p, vec4 rect, vec2 cells)
         {
             vec2 t = (p - rect.xy) / (rect.zw - rect.xy);
-            return texture(s, (t * cells + 0.5) / (cells + 1.0)).r * 9800.0;
+            return textureLod(s, (t * cells + 0.5) / (cells + 1.0), 0.0).r * 9800.0;
         }
 
         float groundFineWeight(vec2 p)
